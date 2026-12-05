@@ -37,11 +37,14 @@ Worth knowing before you judge it on the wrong thing:
   missed third is opt-in. It is deliberately left off by `Load demo` too, because switching it on would hold
   work that the demo video and the judges' instructions show moving.
 - **A lapsed lock is narrowed, not closed.** A writer checks it still holds its ten-second lease immediately
-  before committing, which catches a function that overran. Check and write are still two operations, so a
-  fencing token carried in the record is the proper fix and is not built.
+  before committing, which catches a function that overran. Two races remain: check and write are not one
+  operation, and the takeover path reads a stale lock and then deletes it, so a new holder's lock could be
+  removed in between. A fencing token carried in the record is the proper fix and is not built.
 - **A missing audit event is detectable, not prevented.** Every committed change increments a sequence number
   on the record and stamps the same number on its event, so `auditGaps()` reports any number that was saved
-  without its event. The two writes are still not atomic.
+  without its event. The two writes are still not atomic. Past 5,000 events on one work item the answer becomes
+  "cannot tell" rather than a false alarm. Detecting a missing event is not the same as proving the history is
+  whole: the events are not hash-chained, and deleting the app's storage removes all of it.
 - **Separation of duties is off by default**, so a named approver can be the reporter or the assignee, and an
   approver may also hold Jira admin rights. What is enforced once approvers are named is that an admin who is not
   an approver cannot approve, cannot add themselves, and cannot change an active rule without an approver deciding.
@@ -126,9 +129,13 @@ the assignee and anyone who answered the questions from approving.
 filler and repeated words are rejected, and a retention answer must say when the data goes (a period or the event that ends it). This
 raises the floor; it cannot judge whether an answer is *true*, which is the approver's job.
 
-**When an approval goes stale:** an answer it covered (any *before work starts* answer) changes; an edit to the rule
+**When an approval goes stale:** an answer it covered (any *before work starts* answer) changes; the work item's own
+summary or description is edited, even when the same phrase still matches and no answer moved; an edit to the rule
 takes effect, including one that was proposed before the approval was given; or the work item starts mentioning
-something the approver did not see. Adding *before Done* evidence does not affect approval.
+something the approver did not see. Adding *before Done* evidence does not affect approval. An approver signs off on
+a described change, so the approval records a fingerprint of the words they were shown. That fingerprint is a
+128-bit edit detector, not a cryptographic hash: it puts a crafted collision out of casual reach, and SHA-256 is
+what it should become once `node:crypto` is confirmed on the Forge runtime.
 
 **Exceptions** are time-limited (at most 90 days) and cover only the rules that were open, and the wording they
 matched, when the exception was granted. New rules or new wording are not waived.

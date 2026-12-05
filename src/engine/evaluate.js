@@ -131,6 +131,36 @@ export function snippetAround(text, phrase, radius = 60) {
 
 export const stageOf = (requirement) => (requirement.type === 'approval' ? 'build' : requirement.stage === 'done' ? 'done' : 'build');
 
+/**
+ * 128-bit digest, four independently salted FNV-1a lanes with a final avalanche.
+ *
+ * This is an edit detector, not a cryptographic hash. It replaced a 32-bit djb2, where a
+ * deliberate collision was cheap enough to matter given that the person who writes the work
+ * item is exactly the person an approval is meant to constrain. 128 bits puts a crafted
+ * collision out of casual reach; it is not a substitute for SHA-256, which is what this
+ * should become once node:crypto has been confirmed to work on the Forge runtime.
+ */
+function digest(input) {
+  const s = String(input);
+  let out = '';
+  for (let lane = 0; lane < 4; lane += 1) {
+    let x = 2166136261 >>> 0;
+    // Salt each lane so a collision in one does not carry to the others.
+    const salted = String.fromCharCode(lane + 1) + s;
+    for (let i = 0; i < salted.length; i += 1) {
+      x = (x ^ salted.charCodeAt(i)) >>> 0;
+      x = Math.imul(x, 16777619) >>> 0;
+    }
+    x = (x ^ (x >>> 16)) >>> 0;
+    x = Math.imul(x, 2246822507) >>> 0;
+    x = (x ^ (x >>> 13)) >>> 0;
+    x = Math.imul(x, 3266489909) >>> 0;
+    x = (x ^ (x >>> 16)) >>> 0;
+    out += x.toString(16).padStart(8, '0');
+  }
+  return out;
+}
+
 /** Fingerprint of the build-stage answers an approval covers; editing them makes the approval stale. */
 export function answersFingerprint(answersForRule = {}, rule = null) {
   const buildIds = rule
@@ -141,10 +171,7 @@ export function answersFingerprint(answersForRule = {}, rule = null) {
     .sort()
     .map((k) => `${k}=${String(answersForRule[k]?.value ?? '').trim()}`)
     .join('|');
-  // djb2; detects edits, not a security control.
-  let hash = 5381;
-  for (let i = 0; i < ordered.length; i += 1) hash = ((hash << 5) + hash + ordered.charCodeAt(i)) >>> 0;
-  return hash.toString(16);
+  return digest(ordered);
 }
 
 /**
@@ -155,10 +182,7 @@ export function answersFingerprint(answersForRule = {}, rule = null) {
  * it is not a security control.
  */
 export function textFingerprint(text = '') {
-  const ordered = normalise(String(text));
-  let hash = 5381;
-  for (let i = 0; i < ordered.length; i += 1) hash = ((hash << 5) + hash + ordered.charCodeAt(i)) >>> 0;
-  return hash.toString(16);
+  return digest(normalise(String(text)));
 }
 
 function isUrl(value) {

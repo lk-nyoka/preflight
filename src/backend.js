@@ -6,7 +6,7 @@
 import {
   assess, syncIndexes, proposeAnswer, requestApproval, flagRule, draftRuleFromPolicy, onIssueDeleted, declare, checkBypass, PreflightError,
 } from './service.js';
-import { adfToText, getDisplayName } from './jira.js';
+import { adfToText, getDisplayName, getWorkItem } from './jira.js';
 import { getRules, saveRules, getSettings, markGateSeen, appendAudit, listQueue, setQueueEntry } from './store.js';
 import { redact } from './engine/evaluate.js';
 import { PACKS } from './rulepacks/index.js';
@@ -115,6 +115,14 @@ export function earlierWording(event) {
 }
 
 async function recheck(issueId, extraText = '') {
+  // Scoping is checked before anything is evaluated, because assess() persists sticky matches.
+  // Out-of-scope work must get no record, no inbox entry, no JQL property and no comment;
+  // guarding only the bypass check left assess() and syncIndexes() still writing for other teams.
+  const settings = await getSettings().catch(() => null);
+  if (settings?.projectKeys?.length) {
+    const seen = await getWorkItem(issueId, { asUser: false }).catch(() => null);
+    if (!seen || !settings.projectKeys.includes(seen.projectKey)) return;
+  }
   const state = await assess(issueId, { asUser: false, extraText });
   const record = await checkBypass(state).catch((error) => {
     console.warn('Preflight bypass check failed', issueId, error.message);

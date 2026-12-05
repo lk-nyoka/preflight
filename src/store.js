@@ -145,10 +145,16 @@ export async function auditGaps(issueId) {
   const record = await getRecord(issueId);
   const highest = record?.seq || 0;
   if (!highest) return { highest: 0, missing: [] };
-  const seen = new Set((await listAudit(issueId, { limit: 500 })).map((e) => e.seq).filter(Boolean));
+  // Look back over at least as many events as there have been changes. A flat cap would report
+  // old numbers as missing once the history outgrew it, which is a false alarm, not a finding.
+  const CAP = 5000;
+  const want = Math.min(CAP, highest + 50);
+  const seen = new Set((await listAudit(issueId, { limit: want })).map((e) => e.seq).filter(Boolean));
   const missing = [];
   for (let n = 1; n <= highest; n += 1) if (!seen.has(n)) missing.push(n);
-  return { highest, missing };
+  // Past the cap the answer is "cannot tell", never "events are missing".
+  if (highest > CAP) return { highest, missing: [], truncated: true };
+  return { highest, missing, truncated: false };
 }
 
 /* ---------------- append-only audit ---------------- */
