@@ -21,6 +21,8 @@ export const DEFAULT_SETTINGS = {
   // Fail closed: Preflight is a control. If it cannot evaluate, the transition is held.
   failClosed: true,
   separationOfDuties: false,
+  // Empty means every space on the site. Set it to bound which spaces Preflight comments on.
+  projectKeys: [],
   // When on, the build gate also asks for a Yes/No/Unsure declaration on work no rule matched.
   requireDeclaration: false,
 };
@@ -87,7 +89,7 @@ export async function withLock(issueId, fn, { attempts = 10 } = {}) {
     }
     if (acquired) {
       try {
-        return await fn();
+        return await fn({ key, token });
       } finally {
         // Only release our own lock: if we overran the TTL, someone else may hold it now.
         const held = await kvs.get(key).catch(() => null);
@@ -101,17 +103,52 @@ export async function withLock(issueId, fn, { attempts = 10 } = {}) {
 }
 
 /**
+ * Still ours? A Forge function can outlive its 10-second lease, after which
+ * another writer may hold the lock. Checking immediately before the write
+ * narrows that window; it does not close it, because check and write are not
+ * one atomic operation. A fencing token in the record would close it properly.
+ */
+async function holdsLease(key, token) {
+  const held = await kvs.get(key).catch(() => null);
+  return held?.token === token;
+}
+
+/**
  * Read-modify-write a record under the lock and write an audit event.
  * `mutate` receives the record and changes it in place.
  */
 export async function updateRecord(issueId, actor, event, mutate, details = {}) {
-  return withLock(issueId, async () => {
+  return withLock(issueId, async ({ key, token }) => {
     const record = await getRecord(issueId);
     mutate(record);
+    // Every change carries the next sequence number, and its audit event carries the same one.
+    // The record is written first, so if the audit write fails the record's seq runs ahead of the
+    // highest seq in its history: a missing event becomes detectable rather than silent.
+    record.seq = (record.seq || 0) + 1;
+    if (!(await holdsLease(key, token))) {
+      const error = new Error('This work item was updated by someone else while you were saving. Try again.');
+      error.code = 'BUSY';
+      throw error;
+    }
     await kvs.set(`rec:${issueId}`, record);
-    await appendAudit(issueId, { by: actor || 'app', event, ...details });
+    await appendAudit(issueId, { by: actor || 'app', event, seq: record.seq, ...details });
     return record;
   });
+}
+
+/**
+ * Gaps in a work item's audit history. The record's seq counts every committed change;
+ * each change's event carries the same number. A number present on the record but missing
+ * from the history means that change was saved and its event was not.
+ */
+export async function auditGaps(issueId) {
+  const record = await getRecord(issueId);
+  const highest = record?.seq || 0;
+  if (!highest) return { highest: 0, missing: [] };
+  const seen = new Set((await listAudit(issueId, { limit: 500 })).map((e) => e.seq).filter(Boolean));
+  const missing = [];
+  for (let n = 1; n <= highest; n += 1) if (!seen.has(n)) missing.push(n);
+  return { highest, missing };
 }
 
 /* ---------------- append-only audit ---------------- */

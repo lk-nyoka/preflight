@@ -6,7 +6,7 @@ Three fields are left blank on purpose and are marked `>>> YOUR WORDS <<<`.
 Video: https://youtu.be/kvaGZFoxu_Q (2:50)
 Repo: https://github.com/lk-nyoka/preflight (public)
 App ID: `ari:cloud:ecosystem::app/e9581f7b-84df-42b6-a25d-0cfb7c31f886`
-Tests: 86 passing (`npm test`)
+Tests: 89 passing (`npm test`)
 
 ---
 
@@ -82,7 +82,7 @@ A privacy gate is only worth having if it holds when someone pushes on it. Each 
 
 ### What has actually been measured
 
-- **86 automated tests pass** (`npm test`), covering the engine, the matcher corpus and end-to-end flows with Jira and storage faked.
+- **89 automated tests pass** (`npm test`), covering the engine, the matcher corpus and end-to-end flows with Jira and storage faked.
 - **A regression corpus of about 245 realistic work items**, so the matcher cannot quietly get worse.
 - **Three blind tests**, with titles written by a reviewer who had not seen the rules: 17 of 25, 19 of 30 and 28 of 40 privacy work items caught (68%, 63%, 70%), with 0, 1 and 1 everyday titles wrongly flagged. **Pooled: 64 of 95 caught, 2 of 95 false alarms.** Recall did not climb across the rounds, so two in three is a ceiling for keyword matching, not a number that improves with use. Each round's misses were fixed afterwards, which is why the regression corpus is a guard against getting worse and not evidence of this recall.
 - **Verified on a real Jira site**, not only in tests: the build gate refused the first move and named the approver, the answer-approve-move sequence worked, the Done gate asked for the privacy notice, rewording stayed blocked, the Rovo agent drafted an answer, the audit log recorded it as coming via Rovo, and the sign-off released the work item. The film's product scenes are screen recordings of those runs, marked as such; its other scenes are labelled illustrations.
@@ -96,8 +96,9 @@ There are no usage numbers, because nobody is running Preflight in production ye
 - **It does not read your code or your database.** It reads the work item's words and the answers people give. Someone determined to ship a quiet change without a ticket is outside its reach.
 - **Keyword matching misses wording.** Pooled blind-test recall was 64 of 95, not 100%. The declaration step exists because of that gap, **but it is off by default** (`requireDeclaration: false`), so until an admin turns it on the missed third is uncovered. Anyone can answer "No"; only lowering someone else's answer needs an approver.
 - **Separation of duties is off by default.** A named approver can be the reporter or assignee, and may also be a Jira admin. What is enforced once approvers are named: an admin who is not an approver cannot approve, cannot add themselves, and cannot change an active rule without an approver deciding it.
-- **The record write and its audit event are not atomic.** If the audit write fails after the record is saved, a change can exist without its event.
-- **Triggers evaluate work site-wide**, not only in spaces where the gates are attached, so activating rules can produce inbox items for unrelated projects.
+- **A missing audit event is detectable, not prevented.** Each committed change increments a sequence number on the record and stamps it on the event, so a change saved without its event shows up as a gap. The two writes are still not atomic.
+- **A lapsed lock is narrowed, not closed.** A writer re-checks its ten-second lease immediately before committing. Check and write remain two operations.
+- **Preflight can be scoped to named spaces** (`projectKeys`), and `Load demo` sets it to the demo space so activating a pack cannot comment on another team's work. Left empty, it still covers the whole site.
 - **The starter packs are not a legal assessment.** They are a seven-rule starting point for an Information Officer or DPO to adapt. Preflight never says work is "compliant", and it is not legal advice.
 - **Company-managed projects are what I verified.** The validators are declared for team-managed projects too, but I have not tested that path.
 - **Attaching the gates is a manual step** in the workflow editor, because Forge has no API to do it. The coverage check exists to show where they are missing, which is a workaround, not a fix.

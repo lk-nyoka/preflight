@@ -414,6 +414,10 @@ export { draftRuleFromPolicy } from './governance.js';
  * in the inbox until the review is complete again.
  */
 export async function checkBypass({ workItem, result, record }) {
+  const scoped = await getSettings();
+  // If an admin has named the spaces Preflight covers, work elsewhere is left alone:
+  // activating a rule should not put another team's work items into this inbox.
+  if (scoped.projectKeys?.length && !scoped.projectKeys.includes(workItem.projectKey)) return record;
   const category = workItem.statusCategory;
   let stage = null;
   // Only open requirements of a matched rule count. A missing Yes/No/Unsure declaration on unrelated work is not a bypass.

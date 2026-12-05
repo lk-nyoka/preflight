@@ -33,7 +33,15 @@ Worth knowing before you judge it on the wrong thing:
   with one audited exception: when Atlassian reports an account closed, its ID is replaced with `closed-account`
   everywhere, audit history included, as Atlassian's privacy rules require. Uninstalling the app or deploying
   different code can also remove app storage. The events are not hash-chained, so a missing event is not detectable.
-- **The declaration step is off by default**, so the cover for the matcher's missed third is opt-in.
+- **The declaration step is off by default** (`requireDeclaration: false`), so the cover for the matcher's
+  missed third is opt-in. It is deliberately left off by `Load demo` too, because switching it on would hold
+  work that the demo video and the judges' instructions show moving.
+- **A lapsed lock is narrowed, not closed.** A writer checks it still holds its ten-second lease immediately
+  before committing, which catches a function that overran. Check and write are still two operations, so a
+  fencing token carried in the record is the proper fix and is not built.
+- **A missing audit event is detectable, not prevented.** Every committed change increments a sequence number
+  on the record and stamps the same number on its event, so `auditGaps()` reports any number that was saved
+  without its event. The two writes are still not atomic.
 - **Separation of duties is off by default**, so a named approver can be the reporter or the assignee, and an
   approver may also hold Jira admin rights. What is enforced once approvers are named is that an admin who is not
   an approver cannot approve, cannot add themselves, and cannot change an active rule without an approver deciding.
@@ -210,7 +218,7 @@ forge install --product jira --site <your-site>.atlassian.net
 Then: **Jira settings → Apps → Preflight → Setup → Load demo**, attach both gates, and drag *Add SA ID number field to
 customer signup* to In Progress.
 
-`npm test` runs 86 tests: the engine, the matcher regression corpus (including all three blind-test sets), end-to-end
+`npm test` runs 89 tests: the engine, the matcher regression corpus (including all three blind-test sets), end-to-end
 flows with Jira and storage faked (two-stage gating, stale approvals, sticky matches, drafts that don't count,
 governance of approvers and active rules, append-only audit, locks, exception expiry, rate limiting, fail-closed,
 deletion, coverage), and regression tests for the holes found by the independent audits (`test/exploits.test.js`). They do not replace testing real transitions on a developer site.

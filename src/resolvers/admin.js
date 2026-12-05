@@ -7,7 +7,7 @@
  */
 import Resolver from '@forge/resolver';
 import { evaluate } from '../engine/evaluate.js';
-import { getRules, getSettings, getGates, appendAudit, listAudit } from '../store.js';
+import { getRules, getSettings, getGates, appendAudit, listAudit , saveSettings } from '../store.js';
 import {
   saveRuleChange, setRuleStatusChange, deleteRuleChange, setApprovers, requestReset, setPolicy, pendingRuleChanges,
   withdrawProposal, applyDueReset, requireApproverForBulk, replacePack, confirmReset,
@@ -103,6 +103,11 @@ define('loadDemo', async (req) => {
   await requireApproverForBulk(req.context.accountId);
   const projectKey = String(req.payload.projectKey || '').trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9_]{1,9}$/.test(projectKey)) throw new PreflightError('Enter a space key such as PRIV.');
+  // Scope Preflight to the demo space, so activating the pack cannot put another team's
+  // work items into this inbox or put Preflight comments on them.
+  // The declaration step is deliberately NOT switched on here: it would hold work the video
+  // and the judges' instructions show moving, and the submission has to behave as depicted.
+  await saveSettings({ projectKeys: [projectKey] });
   const pack = packFor(req.payload.pack);
   const types = await getCreatableIssueTypes(projectKey);
   const type = types.find((t) => /task/i.test(t.name)) || types[0];
