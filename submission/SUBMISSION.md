@@ -225,7 +225,7 @@ Best Agents - Rovo/Assignable agents
 ## 14. Experience building with Forge
 
 ```
-**What worked well:** UI Kit let me build three full interfaces without a frontend build. Workflow validators are what make Preflight a gate rather than a dashboard. KVS key policies were a pleasant surprise: `FAIL_IF_EXISTS` gave me both a write-once audit log and a lock with a TTL. Rovo actions were straightforward to define, and reusing them as MCP tools through `rovo:mcp` was almost free.
+**What worked well:** UI Kit let me build three full interfaces without a frontend build. Workflow validators are what make Preflight a gate rather than a dashboard. KVS key policies were a pleasant surprise: `FAIL_IF_EXISTS` gave me both an append-only audit log and a lock with a TTL. Rovo actions were straightforward to define, and reusing them as MCP tools through `rovo:mcp` was almost free.
 
 **What I struggled with:** Workflow rules default to company-managed projects only, and attaching a validator is still a manual step in the workflow editor, so I built a coverage check to show where the gates are missing. Several modules I rely on (workflow validators, `rovo:mcp`) are in Preview. `forge lint` needs a logged-in account, which made validating in a fresh environment harder. On a real site the build gate refused the first move with the approver's name in the message, exactly as designed, and let it through once the answers were approved.
 
@@ -277,7 +277,7 @@ Then the gallery, in this order (1800 x 1200 each):
 | 6 | `06-signed-off.jpg` | Signed off, and the work item moves - real recording |
 | 7 | `07-scanner.jpg` | The engine showing which phrase matched |
 | 8 | `08-no-sneaking.jpg` | Bypass detection: going round the gate is reported |
-| 9 | `09-checklist.jpg` | The write-once audit history |
+| 9 | `09-checklist.jpg` | The append-only audit history |
 
 Each image is tagged "REAL RECORDING" or "ILLUSTRATION" in its corner, so nothing claims
 to be live screen capture when it isn't.

@@ -114,7 +114,7 @@ export async function updateRecord(issueId, actor, event, mutate, details = {}) 
   });
 }
 
-/* ---------------- write-once audit ---------------- */
+/* ---------------- append-only audit ---------------- */
 
 /**
  * Sortable, unique sequence id that sorts NEWEST FIRST: an inverted base-36

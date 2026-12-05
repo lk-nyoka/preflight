@@ -145,7 +145,7 @@ test('build gate holds work until answers and approval; done gate also needs evi
   assert.equal(properties.get('10001').status, 'clear');
 });
 
-test('audit is write-once: events cannot be overwritten and are newest-first', async () => {
+test('audit is append-only: events cannot be overwritten and are newest-first', async () => {
   const events = await store_.listAudit('10001');
   assert.ok(events.length >= 4);
   assert.ok(events[0].at >= events.at(-1).at);

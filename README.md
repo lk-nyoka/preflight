@@ -212,7 +212,7 @@ customer signup* to In Progress.
 
 `npm test` runs 86 tests: the engine, the matcher regression corpus (including all three blind-test sets), end-to-end
 flows with Jira and storage faked (two-stage gating, stale approvals, sticky matches, drafts that don't count,
-governance of approvers and active rules, write-once audit, locks, exception expiry, rate limiting, fail-closed,
+governance of approvers and active rules, append-only audit, locks, exception expiry, rate limiting, fail-closed,
 deletion, coverage), and regression tests for the holes found by the independent audits (`test/exploits.test.js`). They do not replace testing real transitions on a developer site.
 
 Sharing with judges: `forge deploy -e production`, then create an installation link in the
@@ -234,7 +234,7 @@ src/privacy.js             weekly personal data reporting and closed-account ano
 src/rules.js               rule validation shared by the editor and Rovo drafts
 src/governance.js          approver list, rule-change proposals with full diffs, settings, break-glass reset
 src/service.js             answers, drafts, approvals, exceptions, declarations, sticky matches, bypass detection, indexes
-src/store.js               Forge KVS: records, write-once audit, locks, inbox queue, gate heartbeat
+src/store.js               Forge KVS: records, append-only audit, locks, inbox queue, gate heartbeat
 src/jira.js                Jira REST helpers and workflow coverage
 src/backend.js             validators, triggers, Rovo actions / MCP tools
 src/resolvers/*.js         issue panel, admin page and reviews inbox resolvers

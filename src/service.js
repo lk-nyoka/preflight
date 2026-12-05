@@ -8,7 +8,7 @@
  *   - Once approvers are named, only they can approve; a Jira admin is not
  *     automatically the Information Officer. Small-team mode (no named
  *     approvers) lets Jira admins approve and is labelled as such.
- *   - Every change writes a write-once audit event.
+ *   - Every change writes an append-only audit event.
  */
 import { evaluate, answersFingerprint, textFingerprint, redact, stageOf } from './engine/evaluate.js';
 import {

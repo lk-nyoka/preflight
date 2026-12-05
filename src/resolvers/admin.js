@@ -3,7 +3,7 @@
  *
  * Jira only shows admin pages to administrators, but resolvers are network
  * endpoints, so every handler re-checks on the server. Every change writes a
- * write-once audit event in the "admin" scope.
+ * append-only audit event in the "admin" scope.
  */
 import Resolver from '@forge/resolver';
 import { evaluate } from '../engine/evaluate.js';

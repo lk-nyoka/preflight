@@ -17,7 +17,7 @@
  *       cancel it, and for 30 days afterwards the requester cannot approve work,
  *       weaken a control or name the new approvers.
  *
- * Every change, proposal and decision is written to the write-once admin audit log.
+ * Every change, proposal and decision is written to the append-only admin audit log.
  * All mutations run under one lock, so concurrent admin and approver actions
  * cannot lose each other's updates.
  */
