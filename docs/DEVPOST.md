@@ -41,7 +41,7 @@ Around that loop:
 - **An inbox for the Information Officer.** One page listing what is waiting on them and what is waiting on the team.
 - **Rules come from your own policy.** An admin gives the Rovo agent their policy text and it proposes a **draft** rule with example tickets that must and must not match. A draft enforces nothing.
 - **Answers have to be real.** "TBD", "not sure" and keyboard filler are rejected, and a retention answer has to say when the data goes.
-- **A write-once audit history** of every answer, approval, rule change, setting change and bypass, plus a coverage check that lists workflow transitions with no gate on them.
+- **An append-only audit history** of every answer, approval, rule change, setting change and bypass, plus a coverage check that lists workflow transitions with no gate on them.
 - **It keeps the privacy rules itself.** Preflight reports the account IDs it stores to Atlassian's personal data API weekly and anonymises closed accounts everywhere, including in the audit history.
 
 It ships with two editable starter packs, **POPIA (South Africa)** and **GDPR (EU / EEA)**, seven rules each: identifying numbers, contact details and location, special categories, children, electronic direct marketing, cross-border transfers and bulk exports. The GDPR pack knows that hosting in Ireland is not a transfer but hosting in South Africa is. The engine is regulation-agnostic, so HIPAA or an internal policy is a new pack, not new code.
@@ -63,16 +63,16 @@ A privacy gate is only worth having if it holds when someone pushes on it. Each 
 
 - **Forge**: UI Kit for the issue panel, admin page and the global *Preflight reviews* page; two `jira:workflowValidator` modules; product triggers on create, update and delete; a `jira:entityProperty` for JQL; the Forge Key-Value Store.
 - **One deterministic engine** (`src/engine/evaluate.js`) powers both gates, the panel, the Rovo actions and the MCP tools, so they cannot disagree. No LLM sits in the enforcement path: a blocking validator has to be fast, explainable and free to run.
-- **Trust engineering on KVS.** Audit events are separate keys written with `FAIL_IF_EXISTS`, so history cannot be rewritten through the app. Record updates run under a per-work-item lock (a `FAIL_IF_EXISTS` key with a TTL) so concurrent saves do not overwrite each other. Evidence is deleted with its work item.
+- **Trust engineering on KVS.** Audit events are separate keys written with `FAIL_IF_EXISTS`, so no code path edits or deletes a past event, with one audited exception: a closed Atlassian account's ID is replaced with `closed-account` everywhere, audit history included, because Atlassian's privacy rules require it. Append-only through the app is the honest claim, not immutable: the events are not hash-chained, and uninstalling the app removes its storage. Record updates run under a per-work-item lock (a `FAIL_IF_EXISTS` key with a TTL) so concurrent saves do not overwrite each other. Evidence is deleted with its work item.
 - **Permissions are checked server-side** in every resolver and action, and the panel always takes the work item from Jira's context, never from the request.
 - **Rovo agent** (`rovo:agent`, seven `action` modules) and **`rovo:mcp`** exposing the read-only check and rule tools plus a rate-limited approval request to external coding agents.
 
 ### What has actually been measured
 
-- **85 automated tests pass** (`npm test`), covering the engine, the matcher corpus and end-to-end flows with Jira and storage faked.
+- **86 automated tests pass** (`npm test`), covering the engine, the matcher corpus and end-to-end flows with Jira and storage faked.
 - **A regression corpus of about 245 realistic work items**, so the matcher cannot quietly get worse.
-- **Three blind tests**, with titles written by a reviewer who had not seen the rules: **68%, 63% and 70%** of privacy work items caught, with **at most 1 false alarm in 40**. Each round's misses were then fixed. Keywords will always miss some wording, which is why there is also a Yes / No / Unsure declaration step.
-- **Verified on a real Jira site**, not only in tests: the build gate refused the first move and named the approver, the answer-approve-move sequence worked, the Done gate asked for the privacy notice, rewording stayed blocked, the Rovo agent drafted an answer, the audit log recorded it as coming via Rovo, and the sign-off released the work item. The demo film is screen recordings of those runs.
+- **Three blind tests**, with titles written by a reviewer who had not seen the rules: 17 of 25, 19 of 30 and 28 of 40 privacy work items caught (68%, 63%, 70%), with 0, 1 and 1 everyday titles wrongly flagged. **Pooled: 64 of 95 caught, 2 of 95 false alarms.** Recall did not climb across the rounds, so two in three is a ceiling for keyword matching, not a number that improves with use. Each round's misses were fixed afterwards, which is why the regression corpus is a guard against getting worse and not evidence of this recall.
+- **Verified on a real Jira site**, not only in tests: the build gate refused the first move and named the approver, the answer-approve-move sequence worked, the Done gate asked for the privacy notice, rewording stayed blocked, the Rovo agent drafted an answer, the audit log recorded it as coming via Rovo, and the sign-off released the work item. The film's product scenes are screen recordings of those runs, marked as such; its other scenes are labelled illustrations.
 - **Public sources behind the rule packs:** the text of POPIA itself and the Information Regulator's own published enforcement and infringement notices. Each rule lists the sections it draws on.
 
 There are no usage numbers, because nobody is running Preflight in production yet. Everything above is a measurement of the code and of my own test site.
@@ -81,7 +81,10 @@ There are no usage numbers, because nobody is running Preflight in production ye
 
 - **It is not a vulnerability scanner.** It would not have caught FNB's app flaw. It governs the decision to collect, keep and share personal data, not the implementation that then leaks it. Those are different failures, and Preflight only addresses the first.
 - **It does not read your code or your database.** It reads the work item's words and the answers people give. Someone determined to ship a quiet change without a ticket is outside its reach.
-- **Keyword matching misses wording.** Blind-test recall was 63-70%, not 100%. The declaration step exists because of that gap, not as a nice extra.
+- **Keyword matching misses wording.** Pooled blind-test recall was 64 of 95, not 100%. The declaration step exists because of that gap, **but it is off by default** (`requireDeclaration: false`), so until an admin turns it on the missed third is uncovered. Anyone can answer "No"; only lowering someone else's answer needs an approver.
+- **Separation of duties is off by default.** A named approver can be the reporter or assignee, and may also be a Jira admin. What is enforced once approvers are named: an admin who is not an approver cannot approve, cannot add themselves, and cannot change an active rule without an approver deciding it.
+- **The record write and its audit event are not atomic.** If the audit write fails after the record is saved, a change can exist without its event.
+- **Triggers evaluate work site-wide**, not only in spaces where the gates are attached, so activating rules can produce inbox items for unrelated projects.
 - **The starter packs are not a legal assessment.** They are a seven-rule starting point for an Information Officer or DPO to adapt. Preflight never says work is "compliant", and it is not legal advice.
 - **Company-managed projects are what I verified.** The validators are declared for team-managed projects too, but I have not tested that path.
 - **Attaching the gates is a manual step** in the workflow editor, because Forge has no API to do it. The coverage check exists to show where they are missing, which is a workaround, not a fix.
@@ -100,7 +103,7 @@ There are no usage numbers, because nobody is running Preflight in production ye
 ## What I learned
 
 - How Forge validators, triggers, entity properties, KVS key policies and TTLs, Rovo actions and `rovo:mcp` fit together into one product.
-- That in a compliance tool, trust features matter more than clever AI: stale approvals, sticky matches, a write-once audit log, and limiting what the agent *can* do rather than telling it what it *shouldn't*.
+- That in a compliance tool, trust features matter more than clever AI: stale approvals, sticky matches, an append-only audit log, and limiting what the agent *can* do rather than telling it what it *shouldn't*.
 - That a feature I had written but never run was the weakest thing in the submission. The Rovo rule-drafting path existed in code and in the demo before it had a single test. Writing that test found nothing broken, but until it ran I could not honestly claim it.
 - >>> YOUR WORDS <<< One or two lines: what deploying and testing on a real Jira site taught you that the automated tests did not.
 
@@ -188,7 +191,7 @@ Best Agents - Rovo/Assignable agents
 
 ## Experience building with Forge
 
-**What worked well:** UI Kit let me build three full interfaces without a frontend build. Workflow validators are what make Preflight a gate rather than a dashboard. KVS key policies were a pleasant surprise: `FAIL_IF_EXISTS` gave me both a write-once audit log and a lock with a TTL. Rovo actions were straightforward to define, and reusing them as MCP tools through `rovo:mcp` was almost free.
+**What worked well:** UI Kit let me build three full interfaces without a frontend build. Workflow validators are what make Preflight a gate rather than a dashboard. KVS key policies were a pleasant surprise: `FAIL_IF_EXISTS` gave me both an append-only audit log and a lock with a TTL. Rovo actions were straightforward to define, and reusing them as MCP tools through `rovo:mcp` was almost free.
 
 **What I struggled with:** Workflow rules default to company-managed projects only, and attaching a validator is still a manual step in the workflow editor, so I built a coverage check to show where the gates are missing. Several modules I rely on (workflow validators, `rovo:mcp`) are in Preview. `forge lint` needs a logged-in account, which made validating in a fresh environment harder. On a real site the build gate refused the first move with the approver's name in the message, exactly as designed, and let it through once the answers were approved.
 

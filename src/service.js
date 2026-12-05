@@ -10,7 +10,7 @@
  *     approvers) lets Jira admins approve and is labelled as such.
  *   - Every change writes a write-once audit event.
  */
-import { evaluate, answersFingerprint, redact, stageOf } from './engine/evaluate.js';
+import { evaluate, answersFingerprint, textFingerprint, redact, stageOf } from './engine/evaluate.js';
 import {
   getRules, getSettings, getRecord, updateRecord, appendAudit, setQueueEntry, deleteRecord,
 } from './store.js';
@@ -280,13 +280,14 @@ export async function approve(issueIdOrKey, ruleId, actor, note = '') {
   const rule = rules.find((r) => r.id === ruleId);
   if (!rule.requirements.some((r) => r.type === 'approval')) throw new PreflightError('This rule does not need approval.');
   const fingerprint = answersFingerprint(record.answers[ruleId] || {}, rule);
+  const textPrint = textFingerprint(workItem.text || '');
   await updateRecord(
     workItem.id,
     actor,
     `Approved "${match.title}" (covers: ${match.scope.join(', ') || 'flagged'})${note ? `: ${redact(note)}` : ''}`,
     (rec) => {
       rec.approvals[ruleId] = {
-        by: actor, at: Date.now(), fingerprint, ruleVersion: rule.updatedAt || null, scope: match.scope, note: redact(String(note)).slice(0, 500),
+        by: actor, at: Date.now(), fingerprint, textPrint, ruleVersion: rule.updatedAt || null, scope: match.scope, note: redact(String(note)).slice(0, 500),
       };
     },
     { ruleId, ruleVersion: rule.updatedAt || null },

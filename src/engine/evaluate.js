@@ -147,6 +147,20 @@ export function answersFingerprint(answersForRule = {}, rule = null) {
   return hash.toString(16);
 }
 
+/**
+ * Fingerprint of the work item's own words at the moment of approval.
+ * An approver signs off on a described change, not on a set of matched phrases: editing the
+ * summary or description afterwards must make the approval stale even when the same phrases
+ * still match and the answers are untouched. djb2, like the one above: it detects edits, and
+ * it is not a security control.
+ */
+export function textFingerprint(text = '') {
+  const ordered = normalise(String(text));
+  let hash = 5381;
+  for (let i = 0; i < ordered.length; i += 1) hash = ((hash << 5) + hash + ordered.charCodeAt(i)) >>> 0;
+  return hash.toString(16);
+}
+
 function isUrl(value) {
   try {
     const url = new URL(String(value).trim());
@@ -191,7 +205,7 @@ export function answerQuality(value, requirement = {}) {
   return null;
 }
 
-function evaluateRequirement(rule, requirement, record, scope = []) {
+function evaluateRequirement(rule, requirement, record, scope = [], text = null) {
   const answers = record.answers?.[rule.id] || {};
   if (requirement.type === 'approval') {
     const approval = record.approvals?.[rule.id];
@@ -205,6 +219,10 @@ function evaluateRequirement(rule, requirement, record, scope = []) {
     }
     if (approval.fingerprint && approval.fingerprint !== answersFingerprint(answers, rule)) {
       return { satisfied: false, reason: 'Answers changed after approval; re-approval needed' };
+    }
+    // The approver signed off on what the work item said at the time, not only on its matched phrases.
+    if (approval.textPrint && text !== null && approval.textPrint !== textFingerprint(text)) {
+      return { satisfied: false, reason: 'The work item was edited after approval; re-approval needed' };
     }
     return { satisfied: true, reason: null, by: approval.by, at: approval.at };
   }
@@ -289,7 +307,7 @@ export function evaluate(workItem, rules = [], record = {}, opts = {}) {
       help: req.help || null,
       options: req.options || null,
       clause: req.clause || null,
-      ...evaluateRequirement(rule, req, record, scope),
+      ...evaluateRequirement(rule, req, record, scope, text),
     }));
     match.buildSatisfied = match.requirements.filter((r) => r.stage === 'build').every((r) => r.satisfied);
     match.satisfied = match.requirements.every((r) => r.satisfied);

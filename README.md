@@ -17,7 +17,7 @@ process**; it does not determine legal compliance and is not legal advice.
 
 > Scanners find personal data after it is already in Jira. Checklist apps block Done until someone ticks boxes.
 > Preflight decides *which* review a change needs from what the ticket says, puts it **before** the work is built,
-> lets only your named approver sign off, and keeps a write-once record of every decision.
+> lets only your named approver sign off, and keeps an append-only record of every decision.
 
 Built on Atlassian Forge for Codegeist 2026.
 
@@ -29,6 +29,14 @@ Worth knowing before you judge it on the wrong thing:
   implementation that then leaks it. A bug that exposes data a review had properly approved is outside its scope.
 - **It does not read your code or your database**, only the work item's words and the answers people give. A change
   shipped without a work item is out of reach.
+- **The audit log is append-only through the app, not immutable.** No code path edits or deletes a past event,
+  with one audited exception: when Atlassian reports an account closed, its ID is replaced with `closed-account`
+  everywhere, audit history included, as Atlassian's privacy rules require. Uninstalling the app or deploying
+  different code can also remove app storage. The events are not hash-chained, so a missing event is not detectable.
+- **The declaration step is off by default**, so the cover for the matcher's missed third is opt-in.
+- **Separation of duties is off by default**, so a named approver can be the reporter or the assignee, and an
+  approver may also hold Jira admin rights. What is enforced once approvers are named is that an admin who is not
+  an approver cannot approve, cannot add themselves, and cannot change an active rule without an approver deciding.
 - **Keyword matching misses wording.** Blind-test recall was 63-70% (see the blind-test table under [Trust model](#trust-model)),
   which is why there is also a Yes / No / Unsure declaration step rather than relying on the matcher alone.
 - **The starter packs are not a legal assessment**, just a seven-rule starting point for an Information Officer or
@@ -77,9 +85,13 @@ ticket titles before running them:
 | 3 | 28 of 40 (70%) | 1 of 40 |
 
 After each round the misses were fixed (round 2 and 3 titles are now in the corpus and all pass), but the blind
-numbers above are the fair estimate for wording no one has seen yet: roughly two in three, rising as the pack learns. That is why
-keyword matching is only the first net. The panel offers *Add a rule*, and the optional declaration step asks "Does
-this change affect personal information? Yes / No / Unsure" on every work item before work starts.
+numbers above are the fair estimate for wording no one has seen yet. Pooled, that is 64 of 95 privacy titles caught
+(67%) and 2 of 95 everyday titles wrongly flagged. Recall did not improve across the rounds (68%, 63%, 70%), so treat
+roughly two in three as a ceiling for keyword matching rather than a figure that climbs with the pack. That is why
+keyword matching is only the first net. The panel offers *Add a rule*, and a declaration step can ask "Does this
+change affect personal information? Yes / No / Unsure" on work no rule matched. **That step is off by default**
+(`requireDeclaration: false`): until an admin turns it on, unmatched work is not held, so the missed third is not
+covered. Anyone can answer "No"; only lowering someone else's answer needs an approver.
 
 **Matches are sticky.** Once a rule matches, rewording the ticket does not remove it. Preflight also checks the
 summary and description carried by the create and edit events and the wording seen when someone tries to start work,
@@ -198,7 +210,7 @@ forge install --product jira --site <your-site>.atlassian.net
 Then: **Jira settings → Apps → Preflight → Setup → Load demo**, attach both gates, and drag *Add SA ID number field to
 customer signup* to In Progress.
 
-`npm test` runs 85 tests: the engine, the matcher regression corpus (including all three blind-test sets), end-to-end
+`npm test` runs 86 tests: the engine, the matcher regression corpus (including all three blind-test sets), end-to-end
 flows with Jira and storage faked (two-stage gating, stale approvals, sticky matches, drafts that don't count,
 governance of approvers and active rules, write-once audit, locks, exception expiry, rate limiting, fail-closed,
 deletion, coverage), and regression tests for the holes found by the independent audits (`test/exploits.test.js`). They do not replace testing real transitions on a developer site.
